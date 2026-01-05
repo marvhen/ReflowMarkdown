@@ -550,3 +550,21 @@ export function paragraphHasMdxImport(document: TextDocument, startLine: number,
   }
   return false;
 }
+
+export function getStartEndInfo(editor: TextEditor): StartEndInfo {
+  const midLineNum = editor.selection.active.line;
+  let midLine = editor.document.lineAt(midLineNum);
+  let maxLineNum = editor.document.lineCount - 1; //max line NUMBER is line COUNT minus 1
+  let lineAtFunc = (line: number) => { return editor.document.lineAt(line); };
+
+  let o = new OtherInfo();
+  let s = getStartLine(lineAtFunc, midLine);
+  let e = getEndLine(lineAtFunc, midLine, maxLineNum, o);
+  o.indents = getLineIndent(s.firstNonWhitespaceCharacterIndex, s.text);
+
+  return  {
+    lineStart: s.lineNumber,
+    lineEnd: e.lineNumber,
+    otherInfo: o
+  };
+}
