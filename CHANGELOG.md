@@ -8,6 +8,7 @@ for releases but not guaranteed...)*
 -----
 
 - Fixed wrapLongLinks not working properly, see [issue #14](https://github.com/marvhen/ReflowMarkdown/issues/14)
+- Fixed horizontal rules (`---`) being removed, see [issue #16](https://github.com/marvhen/ReflowMarkdown/issues/16)
 
 3.2.0
 -----

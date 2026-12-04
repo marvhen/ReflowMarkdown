@@ -60,3 +60,9 @@ This [line ends with a very long link/url and it reflows to the next line but th
 `{"settings": {"wrapLongLinks":"doNotWrap" }}`
 
 This [line ends with a very long link/url and it does not reflow to the next line because we have wrapLongLinks set to doNotWrap](http://some-long-url.blah.blah?q=abcdefghijklmnopqrstuvwxyz)
+
+Text before a rule.
+
+---
+
+Text after a rule.

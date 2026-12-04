@@ -222,7 +222,8 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
             }
 
             // logic to add this word to the line being built and determine if the line is ready to push
-            if (sei.otherInfo.isHeadingDash && isMarkdownHeadingDash(word)) {
+            // lineBeingBuilt.trim() check: a standalone `---` (horizontal rule) has no heading text above it
+            if (sei.otherInfo.isHeadingDash && isMarkdownHeadingDash(word) && lineBeingBuilt.trim() !== "") {
                 lineToPush = lineBeingBuilt;
                 longestLineLength = lineToPush.length > longestLineLength ?  lineToPush.length : longestLineLength;
                 lineBeingBuilt = word.charAt(0).repeat(longestLineLength);
