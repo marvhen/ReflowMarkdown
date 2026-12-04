@@ -76,7 +76,8 @@ function lineConsistsOnlyOfTheIndents(line: string, lineIndex: number, sei: Star
 // good candidate...
 export function replaceSpacesInLinkTextWithBs(txt: string): string {
     return txt.replace(HYPERLINK_RE, (substr, ...args) => {
-        return substr.replace(/\s/g, "\x08"); // x08 is hex ascii code for the 'backspace' character
+        // a line break plus the next line's indent counts as one space
+        return substr.replace(/\s*\r?\n\s*|\s/g, "\x08"); // x08 is hex ascii code for the 'backspace' character
     });
 
 }
