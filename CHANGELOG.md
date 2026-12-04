@@ -4,6 +4,12 @@ Change Log
 (*[semantic versioning](https://semver.org/) [ambitioned](http://www.dictionary.com/browse/ambitioned)
 for releases but not guaranteed...)*
 
+3.2.1
+-----
+
+- Fixed wrapLongLinks not working properly, see [issue #14](https://github.com/marvhen/ReflowMarkdown/issues/14)
+- Fixed horizontal rules (`---`) being removed, see [issue #16](https://github.com/marvhen/ReflowMarkdown/issues/16)
+
 3.2.0
 -----
 

@@ -76,7 +76,8 @@ function lineConsistsOnlyOfTheIndents(line: string, lineIndex: number, sei: Star
 // good candidate...
 export function replaceSpacesInLinkTextWithBs(txt: string): string {
     return txt.replace(HYPERLINK_RE, (substr, ...args) => {
-        return substr.replace(/\s/g, "\x08"); // x08 is hex ascii code for the 'backspace' character
+        // a line break plus the next line's indent counts as one space
+        return substr.replace(/\s*\r?\n\s*|\s/g, "\x08"); // x08 is hex ascii code for the 'backspace' character
     });
 
 }
@@ -221,7 +222,8 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
             }
 
             // logic to add this word to the line being built and determine if the line is ready to push
-            if (sei.otherInfo.isHeadingDash && isMarkdownHeadingDash(word)) {
+            // lineBeingBuilt.trim() check: a standalone `---` (horizontal rule) has no heading text above it
+            if (sei.otherInfo.isHeadingDash && isMarkdownHeadingDash(word) && lineBeingBuilt.trim() !== "") {
                 lineToPush = lineBeingBuilt;
                 longestLineLength = lineToPush.length > longestLineLength ?  lineToPush.length : longestLineLength;
                 lineBeingBuilt = word.charAt(0).repeat(longestLineLength);
