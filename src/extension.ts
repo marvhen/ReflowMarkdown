@@ -232,13 +232,6 @@ function getJsxExpressionRanges(document: vscode.TextDocument, fencedRanges: vsc
   return ranges;
 }
 
-interface LineContext {
-    type: 'list' | 'blockquote' | 'paragraph';
-    indent: string;
-    prefix: string;
-    content: string;
-}
-
 interface ParagraphSkipContext {
   document: vscode.TextDocument;
   lineStart: number;
@@ -312,92 +305,6 @@ function shouldSkipParagraph(ctx: ParagraphSkipContext): boolean {
   return false;
 }
 
-function getLineContext(line: vscode.TextLine): LineContext {
-    const text = line.text;
-    const listMatch = text.match(/^(\s*)([*\-+]|\d+\.)\s+(.*)$/);
-    
-    if (listMatch) {
-        return {
-            type: 'list',
-            indent: listMatch[1],
-            prefix: listMatch[2],
-            content: listMatch[3]
-        };
-    }
-    
-    const blockquoteMatch = text.match(/^(\s*)(>+)\s*(.*)$/);
-    if (blockquoteMatch) {
-        return {
-            type: 'blockquote',
-            indent: blockquoteMatch[1],
-            prefix: blockquoteMatch[2],
-            content: blockquoteMatch[3]
-        };
-    }
-    
-    return {
-        type: 'paragraph',
-        indent: text.match(/^(\s*)/)?.[1] || '',
-        prefix: '',
-        content: text.trim()
-    };
-}
-
-function reflowLines(
-    document: vscode.TextDocument,
-    startLine: number,
-    endLine: number,
-    preferredLineLength: number
-): string[] {
-    const lines: string[] = [];
-    const context = getLineContext(document.lineAt(startLine));
-    
-    // Collect all text
-    for (let i = startLine; i <= endLine; i++) {
-        const line = document.lineAt(i);
-        const lineContext = getLineContext(line);
-        lines.push(lineContext.content);
-    }
-    
-    // Join and split words
-    const allText = lines.join(' ').trim();
-    const words = allText.split(/\s+/);
-    
-    // Reflow into new lines
-    const reflowedLines: string[] = [];
-    let currentLine = '';
-    const prefixLength = context.indent.length + (context.prefix ? context.prefix.length + 1 : 0);
-    const effectiveLength = preferredLineLength - prefixLength;
-    
-    for (const word of words) {
-        if (currentLine === '') {
-            currentLine = word;
-        } else if ((currentLine + ' ' + word).length <= effectiveLength) {
-            currentLine += ' ' + word;
-        } else {
-            reflowedLines.push(currentLine);
-            currentLine = word;
-        }
-    }
-    
-    if (currentLine !== '') {
-        reflowedLines.push(currentLine);
-    }
-    
-    // Add prefix back
-    return reflowedLines.map((line, index) => {
-        if (context.type === 'list') {
-            return index === 0
-                ? `${context.indent}${context.prefix} ${line}`
-                : `${context.indent}${' '.repeat(context.prefix.length + 1)}${line}`;
-        } else if (context.type === 'blockquote') {
-            return `${context.indent}${context.prefix} ${line}`;
-        } else {
-            return `${context.indent}${line}`;
-        }
-    });
-}
-
 export function reflow() {
   let editor = vscode.window.activeTextEditor;
   if (!editor) {
@@ -442,9 +349,10 @@ export function reflow() {
     return;
   }
 
-  const reflowedLines = reflowLines(editor.document, sei.lineStart, sei.lineEnd, settings.preferredLineLength);
+  const rng = new vscode.Range(sei.lineStart, 0, sei.lineEnd, editor.document.lineAt(sei.lineEnd).text.length);
+  const reflowed = getReflowedText(sei, editor.document.getText(rng), settings);
   let applied = editor.edit(function (textEditorEdit) {
-    textEditorEdit.replace(new vscode.Range(sei.lineStart, 0, sei.lineEnd, editor.document.lineAt(sei.lineEnd).text.length), reflowedLines.join('\n'));
+    textEditorEdit.replace(rng, reflowed);
   });
 
   // reset selection (TODO may be contra-intuitive... maybe rather reset to single position, always?)

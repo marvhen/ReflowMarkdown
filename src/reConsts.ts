@@ -22,4 +22,4 @@ export const MD_TABLE_ROW_RE = /^\s*\|.*\|.*$/;
 export const ATX_HEADING_RE = /^\s{0,3}#{1,6}(?:\s|$)/;
 
 // Hyperlink detection within a line
-export const HYPERLINK_RE = /\[.*?\]/g;
+export const HYPERLINK_RE = /\[[\s\S]*?\]/g; // [\s\S] so link text already wrapped across lines still matches
