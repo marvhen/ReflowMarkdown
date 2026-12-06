@@ -14,6 +14,8 @@ import {
   MD_TABLE_ROW_RE,
   ATX_HEADING_RE,
   THEMATIC_BREAK_RE,
+  FENCE_OPEN_RE,
+  fenceCloseRe,
 } from "./reConsts";
 
 import {
@@ -107,7 +109,6 @@ function paragraphHasAtxHeading(document: vscode.TextDocument, startLine: number
 // Detect fenced code block ranges (``` or ~~~), allowing up to 3 leading spaces
 function getFencedCodeBlockRanges(document: vscode.TextDocument): vscode.Range[] {
   const ranges: vscode.Range[] = [];
-  const openRe = /^\s{0,3}(`{3,}|~{3,})/;
   let inBlock = false;
   let blockStart = 0;
   let fenceChar = "";
@@ -117,7 +118,7 @@ function getFencedCodeBlockRanges(document: vscode.TextDocument): vscode.Range[]
     const text = document.lineAt(i).text;
 
     if (!inBlock) {
-      const m = text.match(openRe);
+      const m = text.match(FENCE_OPEN_RE);
       if (m) {
         const seq = m[1];
         fenceChar = seq[0]; // ` or ~
@@ -129,8 +130,7 @@ function getFencedCodeBlockRanges(document: vscode.TextDocument): vscode.Range[]
     }
 
     // in block -> look for matching closing fence (same char, at least same length)
-    const closeRe = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
-    if (closeRe.test(text)) {
+    if (fenceCloseRe(fenceChar, fenceLen).test(text)) {
       const endLen = document.lineAt(i).text.length;
       ranges.push(new vscode.Range(blockStart, 0, i, endLen));
       inBlock = false;
@@ -146,6 +146,26 @@ function getFencedCodeBlockRanges(document: vscode.TextDocument): vscode.Range[]
   }
 
   return ranges;
+}
+
+// True when the line is one of the fence lines delimiting the given
+// fenced code block range. The opening line always is one. The range's
+// last line is one only when it consists of the block's own fence
+// sequence: a shorter sequence of the same character is block content
+// (a nested fence), and an unterminated block has no closing fence.
+function isFenceDelimiterLine(document: vscode.TextDocument, range: vscode.Range, line: number): boolean {
+  if (line === range.start.line) {
+    return true;
+  }
+  if (line !== range.end.line) {
+    return false;
+  }
+  const open = document.lineAt(range.start.line).text.match(FENCE_OPEN_RE);
+  if (!open) {
+    return false;
+  }
+  const seq = open[1];
+  return fenceCloseRe(seq[0], seq.length).test(document.lineAt(line).text);
 }
 
 // Leading indentation width of a line, counting a tab as 4 spaces
@@ -324,18 +344,22 @@ interface ParagraphSkipContext {
   jsxExprRanges: vscode.Range[];
   frontMatterRange: vscode.Range | undefined;
   settings: ReturnType<typeof getSettings>;
+  inCodeBlock?: boolean;
 }
 
 function shouldSkipParagraph(ctx: ParagraphSkipContext): boolean {
-  const { document, lineStart, lineEnd, fencedRanges, indentedRanges, jsxExprRanges, frontMatterRange, settings } = ctx;
+  const { document, lineStart, lineEnd, fencedRanges, indentedRanges, jsxExprRanges, frontMatterRange, settings, inCodeBlock } = ctx;
 
   // Skip if paragraph overlaps front matter
   if (frontMatterRange && !(lineEnd < frontMatterRange.start.line || lineStart > frontMatterRange.end.line)) {
     return true;
   }
 
-  // Skip if paragraph overlaps fenced or indented code or JSX expressions
-  if (rangeOverlapsAny(lineStart, lineEnd, fencedRanges) || rangeOverlapsAny(lineStart, lineEnd, indentedRanges) || rangeOverlapsAny(lineStart, lineEnd, jsxExprRanges)) {
+  // Skip if paragraph overlaps JSX expressions, or code blocks --
+  // unless the Reflow command was invoked with the cursor inside
+  // the code block (inCodeBlock); the formatting providers never
+  // set that flag and keep skipping code blocks
+  if (rangeOverlapsAny(lineStart, lineEnd, jsxExprRanges) || (!inCodeBlock && (rangeOverlapsAny(lineStart, lineEnd, fencedRanges) || rangeOverlapsAny(lineStart, lineEnd, indentedRanges)))) {
     return true;
   }
 
@@ -403,11 +427,25 @@ export function reflow() {
     return; // do nothing in front matter
   }
 
-  // Skip when inside fenced or indented code block or JSX expression
   const fenced = getFencedCodeBlockRanges(editor.document);
   const indented = getIndentedCodeBlockRanges(editor.document, fenced, fm);
   const jsxExpr = getJsxExpressionRanges(editor.document, fenced);
-  if (findRangeContainingLine(fenced, position.line) || findRangeContainingLine(indented, position.line) || findRangeContainingLine(jsxExpr, position.line)) {
+
+  // Skip when inside a JSX expression
+  if (findRangeContainingLine(jsxExpr, position.line)) {
+    return;
+  }
+
+  // Inside a code block (fenced or indented), the command reflows
+  // the paragraph at the cursor -- unless the cursor is on one of
+  // the fence lines themselves. (The formatting providers go on
+  // skipping code blocks entirely.)
+  const fencedRange = findRangeContainingLine(fenced, position.line);
+  const indentedRange = findRangeContainingLine(indented, position.line);
+  const codeBlockRange = fencedRange ?? indentedRange;
+  const inCodeBlock = codeBlockRange !== undefined &&
+    !(fencedRange && isFenceDelimiterLine(editor.document, fencedRange, position.line));
+  if (codeBlockRange && !inCodeBlock) {
     return;
   }
 
@@ -420,6 +458,12 @@ export function reflow() {
   const selection = editor.selection;
   let sei = getStartEndInfo(editor);
 
+  // A paragraph that reaches outside the code block containing the
+  // cursor is not reflowed: the block's lines stay as they are
+  if (inCodeBlock && codeBlockRange && (sei.lineStart < codeBlockRange.start.line || sei.lineEnd > codeBlockRange.end.line)) {
+    return;
+  }
+
   const skipContext: ParagraphSkipContext = {
     document: editor.document,
     lineStart: sei.lineStart,
@@ -428,7 +472,8 @@ export function reflow() {
     indentedRanges: indented,
     jsxExprRanges: jsxExpr,
     frontMatterRange: fm,
-    settings
+    settings,
+    inCodeBlock
   };
 
   if (shouldSkipParagraph(skipContext)) {

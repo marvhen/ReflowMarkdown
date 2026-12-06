@@ -7,7 +7,7 @@ for releases but not guaranteed...)*
 3.2.2
 -----
 
-- Reflow no longer joins the lines of indented code blocks; the Reflow command and format-on-save now skip them, see [issue #13](https://github.com/marvhen/ReflowMarkdown/issues/13)
+- Fenced and indented code blocks: Format Document leaves them alone, and the Reflow command reflows only the paragraph at the cursor inside the block instead of joining the block's lines into the surrounding text, see [issue #13](https://github.com/marvhen/ReflowMarkdown/issues/13)
 
 3.2.1
 -----
