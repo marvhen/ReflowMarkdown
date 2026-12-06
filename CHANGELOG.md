@@ -4,6 +4,11 @@ Change Log
 (*[semantic versioning](https://semver.org/) [ambitioned](http://www.dictionary.com/browse/ambitioned)
 for releases but not guaranteed...)*
 
+3.2.2
+-----
+
+- Reflow no longer joins the lines of indented code blocks; the Reflow command and format-on-save now skip them, see [issue #13](https://github.com/marvhen/ReflowMarkdown/issues/13)
+
 3.2.1
 -----
 

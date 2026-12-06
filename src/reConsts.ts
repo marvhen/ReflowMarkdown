@@ -14,12 +14,18 @@ export const FOOTNOTE_DEF_RE = /^\s*\[\^?[^\]]+\]:[ \t]+/;
 // Lines that only contain a list symbol (- or *) and a Markdown link
 export const LIST_LINK_ONLY_RE = /^\s*[-*]\s+\[[^\]]*\]\([^)]*\)\.?\s*$/;
 
+// List item markers at the start of a line: a bullet (-, *, +) or an ordered marker of 1-9 digits ending in '.' or ')'
+export const LIST_ITEM_RE = /^([-*+]|\d{1,9}[.)])\s/;
+
 // Markdown table detection (pipe rows and header separator lines)
 export const MD_TABLE_SEPARATOR_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
 export const MD_TABLE_ROW_RE = /^\s*\|.*\|.*$/;
 
 // ATX heading lines starting with up to 3 spaces and 1-6 '#'
 export const ATX_HEADING_RE = /^\s{0,3}#{1,6}(?:\s|$)/;
+
+// Thematic break (horizontal rule) lines: at least 3 of -, _ or * in a row, with up to 3 leading spaces
+export const THEMATIC_BREAK_RE = /^\s{0,3}(-{3,}|_{3,}|\*{3,})\s*$/;
 
 // Hyperlink detection within a line
 export const HYPERLINK_RE = /\[[\s\S]*?\]/g; // [\s\S] so link text already wrapped across lines still matches

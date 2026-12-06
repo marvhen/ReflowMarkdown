@@ -9,9 +9,11 @@ import {
   HTML_COMMENT_ONLY_RE,
   FOOTNOTE_DEF_RE,
   LIST_LINK_ONLY_RE,
+  LIST_ITEM_RE,
   MD_TABLE_SEPARATOR_RE,
   MD_TABLE_ROW_RE,
   ATX_HEADING_RE,
+  THEMATIC_BREAK_RE,
 } from "./reConsts";
 
 import {
@@ -146,6 +148,87 @@ function getFencedCodeBlockRanges(document: vscode.TextDocument): vscode.Range[]
   return ranges;
 }
 
+// Leading indentation width of a line, counting a tab as 4 spaces
+function lineIndentWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) {
+    if (ch === " ") {
+      width += 1;
+    } else if (ch === "\t") {
+      width += 4;
+    } else {
+      break;
+    }
+  }
+  return width;
+}
+
+// Detect indented code block ranges (lines indented 4+ spaces).  An
+// indented block cannot interrupt a paragraph: it starts only where the
+// previous line is blank, a block-level construct (heading, horizontal
+// rule, fence), or the start of the document -- never directly after a
+// paragraph, list item, or blockquote line, where an indented line is a
+// continuation of that block instead.  Once started, the block runs
+// through indented and blank lines and ends at its last indented line.
+function getIndentedCodeBlockRanges(
+  document: vscode.TextDocument,
+  fencedRanges: vscode.Range[],
+  frontMatterRange: vscode.Range | undefined
+): vscode.Range[] {
+  const ranges: vscode.Range[] = [];
+  const isInFence = (line: number) => !!findRangeContainingLine(fencedRanges, line);
+  const isInFrontMatter = (line: number) =>
+    !!frontMatterRange && line >= frontMatterRange.start.line && line <= frontMatterRange.end.line;
+
+  let canStart = true; // the start of the document can begin a block
+  let blockStart = -1;
+  let blockLastIndented = -1;
+
+  const closeBlock = () => {
+    if (blockStart >= 0) {
+      ranges.push(new vscode.Range(blockStart, 0, blockLastIndented, document.lineAt(blockLastIndented).text.length));
+      blockStart = -1;
+      blockLastIndented = -1;
+    }
+  };
+
+  for (let i = 0; i < document.lineCount; i++) {
+    const text = document.lineAt(i).text;
+
+    if (isInFence(i) || isInFrontMatter(i)) {
+      closeBlock();
+      canStart = true;
+      continue;
+    }
+
+    if (text.trim() === "") {
+      // A blank line belongs to an open block and lets a new one start
+      canStart = true;
+      continue;
+    }
+
+    if (lineIndentWidth(text) >= 4) {
+      if (blockStart >= 0) {
+        blockLastIndented = i;
+      } else if (canStart && !LIST_ITEM_RE.test(text.trimStart()) && !text.trimStart().startsWith(">")) {
+        // An indented list item or blockquote line is not a code block
+        blockStart = i;
+        blockLastIndented = i;
+      }
+      canStart = false;
+      continue;
+    }
+
+    // A non-indented line ends any open block; whether a later indented
+    // line may start a block depends on what kind of line this is
+    closeBlock();
+    canStart = ATX_HEADING_RE.test(text) || THEMATIC_BREAK_RE.test(text);
+  }
+
+  closeBlock();
+  return ranges;
+}
+
 // Given a set of ranges, find one that contains a line
 function findRangeContainingLine(ranges: vscode.Range[], line: number): vscode.Range | undefined {
   return ranges.find(r => line >= r.start.line && line <= r.end.line);
@@ -237,21 +320,22 @@ interface ParagraphSkipContext {
   lineStart: number;
   lineEnd: number;
   fencedRanges: vscode.Range[];
+  indentedRanges: vscode.Range[];
   jsxExprRanges: vscode.Range[];
   frontMatterRange: vscode.Range | undefined;
   settings: ReturnType<typeof getSettings>;
 }
 
 function shouldSkipParagraph(ctx: ParagraphSkipContext): boolean {
-  const { document, lineStart, lineEnd, fencedRanges, jsxExprRanges, frontMatterRange, settings } = ctx;
+  const { document, lineStart, lineEnd, fencedRanges, indentedRanges, jsxExprRanges, frontMatterRange, settings } = ctx;
 
   // Skip if paragraph overlaps front matter
   if (frontMatterRange && !(lineEnd < frontMatterRange.start.line || lineStart > frontMatterRange.end.line)) {
     return true;
   }
 
-  // Skip if paragraph overlaps fenced code or JSX expressions
-  if (rangeOverlapsAny(lineStart, lineEnd, fencedRanges) || rangeOverlapsAny(lineStart, lineEnd, jsxExprRanges)) {
+  // Skip if paragraph overlaps fenced or indented code or JSX expressions
+  if (rangeOverlapsAny(lineStart, lineEnd, fencedRanges) || rangeOverlapsAny(lineStart, lineEnd, indentedRanges) || rangeOverlapsAny(lineStart, lineEnd, jsxExprRanges)) {
     return true;
   }
 
@@ -319,10 +403,11 @@ export function reflow() {
     return; // do nothing in front matter
   }
 
-  // Skip when inside fenced code block or JSX expression
+  // Skip when inside fenced or indented code block or JSX expression
   const fenced = getFencedCodeBlockRanges(editor.document);
+  const indented = getIndentedCodeBlockRanges(editor.document, fenced, fm);
   const jsxExpr = getJsxExpressionRanges(editor.document, fenced);
-  if (findRangeContainingLine(fenced, position.line) || findRangeContainingLine(jsxExpr, position.line)) {
+  if (findRangeContainingLine(fenced, position.line) || findRangeContainingLine(indented, position.line) || findRangeContainingLine(jsxExpr, position.line)) {
     return;
   }
 
@@ -340,6 +425,7 @@ export function reflow() {
     lineStart: sei.lineStart,
     lineEnd: sei.lineEnd,
     fencedRanges: fenced,
+    indentedRanges: indented,
     jsxExprRanges: jsxExpr,
     frontMatterRange: fm,
     settings
@@ -398,6 +484,7 @@ function computeReflowEdits(
   const edits: vscode.TextEdit[] = [];
   const fm = getFrontMatterRange(document);
   const fenced = getFencedCodeBlockRanges(document);
+  const indented = getIndentedCodeBlockRanges(document, fenced, fm);
   const jsxExpr = getJsxExpressionRanges(document, fenced);
 
   const hasRange = !!targetRange;
@@ -425,6 +512,13 @@ function computeReflowEdits(
     const fencedRange = findRangeContainingLine(fenced, i);
     if (fencedRange) {
       i = fencedRange.end.line + 1;
+      continue;
+    }
+
+    // Skip lines inside indented code blocks
+    const indentedRange = findRangeContainingLine(indented, i);
+    if (indentedRange) {
+      i = indentedRange.end.line + 1;
       continue;
     }
 
@@ -459,6 +553,7 @@ function computeReflowEdits(
       lineStart: sei.lineStart,
       lineEnd: sei.lineEnd,
       fencedRanges: fenced,
+      indentedRanges: indented,
       jsxExprRanges: jsxExpr,
       frontMatterRange: fm,
       settings
