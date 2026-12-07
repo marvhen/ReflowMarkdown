@@ -47,6 +47,14 @@
           "default": false,
           "description": "Insert two spaces instead of one between each sentence."
         },
+        "reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof.", "St.", "Sr.", "Jr.", "Hon.", "Rev.", "Gov.", "Sen.", "Rep.", "etc.", "e.g.", "i.e.", "vs.", "a.m.", "p.m.", "U.S.", "U.K.", "Jan.", "Feb.", "Mar.", "Apr.", "Jun.", "Jul.", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."],
+          "markdownDescription": "Abbreviations that do not end a sentence. A word in this list is followed by one space instead of two. Editing the list replaces the built-in list shown here. Only applies when #reflowMarkdown.doubleSpaceBetweenSentences# is enabled."
+        },
         "reflowMarkdown.resizeHeaderDashLines": {
           "type": "boolean",
           "default": false,

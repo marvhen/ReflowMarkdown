@@ -37,6 +37,7 @@ enum wrapLongLinksOptions {
 export interface Settings  {
     preferredLineLength: number,
     doubleSpaceBetweenSentences: boolean,
+    abbreviationsToIgnore: string[],
     resizeHeaderDashLines: boolean,
     wrapLongLinks: wrapLongLinksOptions,
     neverReflowFirstParagraph: boolean
@@ -45,10 +46,52 @@ export interface Settings  {
 const DEFAULTSETTINGS : Settings = {
     preferredLineLength: 80,
     doubleSpaceBetweenSentences: false,
+    abbreviationsToIgnore: [],
     resizeHeaderDashLines: true,
     wrapLongLinks: wrapLongLinksOptions.wrap,
     neverReflowFirstParagraph: false
 };
+
+// the abbreviations in effect for the given settings: the
+// abbreviationsToIgnore list, compared case-insensitively; the
+// standard list is the setting's declared default in package.json,
+// so it is not repeated here
+export function getEffectiveAbbreviations(settings: Settings): Set<string> {
+    const list = settings.abbreviationsToIgnore ?? [];
+    return new Set<string>(list.map((abbrev) => abbrev.toLowerCase()));
+}
+
+function nextNonEmptyWord(words: string[], wordIndex: number): string | undefined {
+    for (let j = wordIndex + 1; j < words.length; j++) {
+        if (words[j] !== "") {
+            return words[j];
+        }
+    }
+    return undefined;
+}
+
+// how many spaces follow a word that looks like the end of a sentence:
+// two when doubleSpaceBetweenSentences is on, except after a period
+// that does not end the sentence -- a known abbreviation, or a word
+// followed by a lowercase word -- which gets one; '!' and '?' always
+// end a sentence
+export function spacesAfterSentenceEnd(lineBeingBuilt: string, words: string[], wordIndex: number, settings: Settings, abbreviations: Set<string>): string {
+    if (!settings.doubleSpaceBetweenSentences) {
+        return " ";
+    }
+    const sentenceEnd = lineIsSentenceEnd(lineBeingBuilt);
+    if (sentenceEnd && sentenceEnd[0].startsWith(".")) {
+        const lastWord = (lineBeingBuilt.split(/\s/).pop() as string).replace(/"$/, "").toLowerCase();
+        if (abbreviations.has(lastWord)) {
+            return " ";
+        }
+        const nextWord = nextNonEmptyWord(words, wordIndex);
+        if (nextWord !== undefined && /^[a-z]/.test(nextWord)) {
+            return " ";
+        }
+    }
+    return "  ";
+}
 
 export function wordIsLink(word: string) {
     return word.match(HYPERLINK_RE);
@@ -201,7 +244,7 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
         spacesAfterListMarker = listStart[4];
     }
 
-    let spaceBetweenSentences =  settings.doubleSpaceBetweenSentences ? "  " : " ";
+    let abbreviations = getEffectiveAbbreviations(settings);
     let words = text.split(/\s/);
     let newLines: string[] = [];
     let lineBeingBuilt = sei.otherInfo.indents.firstLine;
@@ -257,7 +300,7 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
             if (listStart && i === 0) {
                 spaces = spacesAfterListMarker;
             } else if (lineIsSentenceEnd(lineBeingBuilt)) {
-                spaces = spaceBetweenSentences;
+                spaces = spacesAfterSentenceEnd(lineBeingBuilt, words, i, settings, abbreviations);
             } else if (lineConsistsOnlyOfTheIndents(lineBeingBuilt, i, sei)) {
                 spaces = "";
             } else {
@@ -485,6 +528,7 @@ export function getSettings(wsConfig?: WorkspaceConfiguration): Settings {
         return {
             preferredLineLength: wsConfig.get("preferredLineLength", DEFAULTSETTINGS.preferredLineLength),
             doubleSpaceBetweenSentences: wsConfig.get("doubleSpaceBetweenSentences", DEFAULTSETTINGS.doubleSpaceBetweenSentences),
+            abbreviationsToIgnore: wsConfig.get("doubleSpaceBetweenSentencesAbbreviationsToIgnore", DEFAULTSETTINGS.abbreviationsToIgnore),
             resizeHeaderDashLines: wsConfig.get("resizeHeaderDashLines", DEFAULTSETTINGS.resizeHeaderDashLines),
             wrapLongLinks: wsConfig.get("wrapLongLinks", DEFAULTSETTINGS.wrapLongLinks),
             neverReflowFirstParagraph: wsConfig.get("neverReflowFirstParagraph", DEFAULTSETTINGS.neverReflowFirstParagraph)

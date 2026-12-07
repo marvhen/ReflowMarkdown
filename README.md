@@ -49,6 +49,13 @@ This extension contributes the following settings:
 - `reflowMarkdown.doubleSpaceBetweenSentences`: Insert two spaces instead of
   one between each sentence (default `false`).
 
+- `reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore`:
+  Abbreviations that do not end a sentence (Mr., Mrs., Ms., Dr., Prof., St.,
+  Sr., Jr., Hon., Rev., Gov., Sen., Rep., etc., e.g., i.e., vs., a.m., p.m.,
+  U.S., U.K., and the month abbreviations).  A word in the list is followed by
+  one space instead of two.  Editing the list replaces the built-in list.
+  Only applies when `reflowMarkdown.doubleSpaceBetweenSentences` is enabled.
+
 - `reflowMarkdown.resizeHeaderDashLines`: Modifies the length of the ---'s or
   ==='s under H1s and H2s to be the same length as the header text.  If the
   header text spans multiple lines, the dashes are set to be the length of the

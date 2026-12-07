@@ -8,6 +8,7 @@ for releases but not guaranteed...)*
 -----
 
 - Fenced and indented code blocks: Format Document leaves them alone, and the Reflow command reflows only the paragraph at the cursor inside the block instead of joining the block's lines into the surrounding text, see [issue #13](https://github.com/marvhen/ReflowMarkdown/issues/13)
+- Abbreviations no longer end a sentence when doubleSpaceBetweenSentences is on: a word in the abbreviation list (Mr., Dr., etc.), or a word followed by a lowercase word, is followed by one space instead of two. The new reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore setting holds the abbreviation list and can be edited to replace the built-in list
 
 3.2.1
 -----
