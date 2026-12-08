@@ -1,0 +1,6 @@
+{
+	// Folder settings for the narrow scenario in the samples
+	// multi-root workspace: lines reflow to 40 characters here
+	// instead of the default 80.
+	"reflowMarkdown.preferredLineLength": 40
+}

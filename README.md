@@ -67,6 +67,11 @@ This extension contributes the following settings:
 - `reflowMarkdown.neverReflowFirstParagraph`: Never reflow the first paragraph of a
   document (default `false`).
 
+All of these settings are resource-scoped. In a multi-root workspace they
+can also be set for an individual folder, and the folder's values then
+apply to the files in that folder, overriding the workspace and user
+settings.
+
 Keyboard Shortcuts
 ------------------
 

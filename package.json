@@ -37,17 +37,20 @@
       "title": "Reflow Markdown configuration",
       "properties": {
         "reflowMarkdown.preferredLineLength": {
+          "scope": "resource",
           "type": "number",
           "default": 80,
           "description": "Preferred line length for reflowed lines.",
           "minimum": 0
         },
         "reflowMarkdown.doubleSpaceBetweenSentences": {
+          "scope": "resource",
           "type": "boolean",
           "default": false,
           "description": "Insert two spaces instead of one between each sentence."
         },
         "reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore": {
+          "scope": "resource",
           "type": "array",
           "items": {
             "type": "string"
@@ -56,11 +59,13 @@
           "markdownDescription": "Abbreviations that do not end a sentence. A word in this list is followed by one space instead of two. Editing the list replaces the built-in list shown here. Only applies when #reflowMarkdown.doubleSpaceBetweenSentences# is enabled."
         },
         "reflowMarkdown.resizeHeaderDashLines": {
+          "scope": "resource",
           "type": "boolean",
           "default": false,
           "description": "The dashes and equal signs under headers will be re-written to be the same length as the header text."
         },
         "reflowMarkdown.wrapLongLinks": {
+          "scope": "resource",
           "type": "string",
           "default": "wrap",
           "description": "Specifies how links will be wrapped when they in the middle of a line and cause it to extend beyond the preferred length.",
@@ -74,6 +79,7 @@
           ]
         },
         "reflowMarkdown.neverReflowFirstParagraph": {
+          "scope": "resource",
           "type": "boolean",
           "default": false,
           "description": "Never reflow the first paragraph of a document."

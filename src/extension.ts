@@ -454,7 +454,7 @@ export function reflow() {
     return;
   }
 
-  let settings = getSettings(vscode.workspace.getConfiguration("reflowMarkdown"));
+  let settings = getSettings(vscode.workspace.getConfiguration("reflowMarkdown", editor.document.uri));
   const selection = editor.selection;
   let sei = getStartEndInfo(editor);
 
