@@ -7,6 +7,7 @@ import {
   TRIPLE_COLON_RE,
   XML_TAG_ONLY_RE,
   HTML_COMMENT_ONLY_RE,
+  HTML_COMMENT_CLOSE_RE,
   FOOTNOTE_DEF_RE,
   LIST_LINK_ONLY_RE,
   LIST_ITEM_RE,
@@ -29,6 +30,8 @@ import {
   OtherInfo,
   paragraphHasMdxImport,
   getStartEndInfo,
+  isSplitHtmlTagSpan,
+  getHtmlBlockExtent,
 } from "./testable";
 
 // Helper functions
@@ -66,7 +69,7 @@ function lineStartsWithTripleColon(text: string): boolean {
 }
 
 function lineIsXmlTagOnly(text: string): boolean {
-  return XML_TAG_ONLY_RE.test(text) || HTML_COMMENT_ONLY_RE.test(text);
+  return XML_TAG_ONLY_RE.test(text) || HTML_COMMENT_ONLY_RE.test(text) || HTML_COMMENT_CLOSE_RE.test(text);
 }
 
 function paragraphHasFootnoteDef(document: vscode.TextDocument, startLine: number, endLine: number): boolean {
@@ -407,6 +410,17 @@ function shouldSkipParagraph(ctx: ParagraphSkipContext): boolean {
 
   // Do not touch lines that only contain XML tags
   if (lineStart === lineEnd && lineIsXmlTagOnly(document.lineAt(lineStart).text)) {
+    return true;
+  }
+
+  // Do not touch HTML tags split across lines
+  if (isSplitHtmlTagSpan((line) => document.lineAt(line), lineStart, lineEnd, document.lineCount - 1)) {
+    return true;
+  }
+
+  // Do not touch HTML blocks: a comment, or a block-level element
+  // together with everything between its opening and closing tags
+  if (getHtmlBlockExtent((line) => document.lineAt(line), lineStart, document.lineCount - 1)) {
     return true;
   }
 

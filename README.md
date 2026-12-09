@@ -15,6 +15,12 @@ Alternatively, you can use the extension as a formatter for Markdown files.
 This lets you reflow the entire document or a selected range using the built-in
 `Format Document` command.
 
+HTML in a Markdown file is never reflowed. An HTML block -- a
+comment, or a block-level element together with everything between
+its opening and closing tags -- is left exactly as it is. A tag
+embedded in a Markdown paragraph may move as the paragraph wraps,
+but the tag itself is never split or changed.
+
 When installed, this extension sets itself as the default Markdown formatter unless you
 already have one configured.
 

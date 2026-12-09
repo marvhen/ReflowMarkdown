@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import {
   replaceSpacesInLinkTextWithBs,
   replaceSpacesInInlineCodeWithBs,
+  replaceSpacesInHtmlTagsWithBs,
   getListStart,
   getBlockQuote,
   lineTooLong,
@@ -133,6 +134,12 @@ suite('Text Helpers', () => {
     assert.strictEqual(replaceSpacesInInlineCodeWithBs("``abc``"     /**/), "``abc``"             /**/);
     assert.strictEqual(replaceSpacesInInlineCodeWithBs("``a b``"     /**/), "``a\x08b``"          /**/);
     assert.strictEqual(replaceSpacesInInlineCodeWithBs("``a ` b``"   /**/), "``a\x08`\x08b``"     /**/);
+  });
+
+  test("replaceSpacesInHtmlTagsWithBs", () => {
+    assert.strictEqual(replaceSpacesInHtmlTagsWithBs("a < b"), "a < b");
+    assert.strictEqual(replaceSpacesInHtmlTagsWithBs("<span class=\"a b\">x</span>"), "<span\x08class=\"a\x08b\">x</span>");
+    assert.strictEqual(replaceSpacesInHtmlTagsWithBs("no tags at all"), "no tags at all");
   });
 
   test("getListStart", () => {
