@@ -1,8 +1,16 @@
 import { TextEditor, Selection, Position, TextLine, WorkspaceConfiguration, TextDocument, Range } from "vscode";
 
 import {
+    HTML_BLOCK_TAGS,
+    HTML_COMMENT_CLOSE_RE,
+    HTML_COMMENT_ONLY_RE,
+    HTML_RAWTEXT_TAGS,
+    HTML_TAG_START_RE,
+    HTML_TAG_TOKEN_RE,
+    HTML_VOID_TAGS,
     HYPERLINK_RE,
     MDX_IMPORT_RE,
+    XML_TAG_ONLY_RE,
 } from "./reConsts";
 
 export interface Indents {
@@ -37,6 +45,7 @@ enum wrapLongLinksOptions {
 export interface Settings  {
     preferredLineLength: number,
     doubleSpaceBetweenSentences: boolean,
+    abbreviationsToIgnore: string[],
     resizeHeaderDashLines: boolean,
     wrapLongLinks: wrapLongLinksOptions,
     neverReflowFirstParagraph: boolean
@@ -45,10 +54,52 @@ export interface Settings  {
 const DEFAULTSETTINGS : Settings = {
     preferredLineLength: 80,
     doubleSpaceBetweenSentences: false,
+    abbreviationsToIgnore: [],
     resizeHeaderDashLines: true,
     wrapLongLinks: wrapLongLinksOptions.wrap,
     neverReflowFirstParagraph: false
 };
+
+// the abbreviations in effect for the given settings: the
+// abbreviationsToIgnore list, compared case-insensitively; the
+// standard list is the setting's declared default in package.json,
+// so it is not repeated here
+export function getEffectiveAbbreviations(settings: Settings): Set<string> {
+    const list = settings.abbreviationsToIgnore ?? [];
+    return new Set<string>(list.map((abbrev) => abbrev.toLowerCase()));
+}
+
+function nextNonEmptyWord(words: string[], wordIndex: number): string | undefined {
+    for (let j = wordIndex + 1; j < words.length; j++) {
+        if (words[j] !== "") {
+            return words[j];
+        }
+    }
+    return undefined;
+}
+
+// how many spaces follow a word that looks like the end of a sentence:
+// two when doubleSpaceBetweenSentences is on, except after a period
+// that does not end the sentence -- a known abbreviation, or a word
+// followed by a lowercase word -- which gets one; '!' and '?' always
+// end a sentence
+export function spacesAfterSentenceEnd(lineBeingBuilt: string, words: string[], wordIndex: number, settings: Settings, abbreviations: Set<string>): string {
+    if (!settings.doubleSpaceBetweenSentences) {
+        return " ";
+    }
+    const sentenceEnd = lineIsSentenceEnd(lineBeingBuilt);
+    if (sentenceEnd && sentenceEnd[0].startsWith(".")) {
+        const lastWord = (lineBeingBuilt.split(/\s/).pop() as string).replace(/"$/, "").toLowerCase();
+        if (abbreviations.has(lastWord)) {
+            return " ";
+        }
+        const nextWord = nextNonEmptyWord(words, wordIndex);
+        if (nextWord !== undefined && /^[a-z]/.test(nextWord)) {
+            return " ";
+        }
+    }
+    return "  ";
+}
 
 export function wordIsLink(word: string) {
     return word.match(HYPERLINK_RE);
@@ -86,6 +137,16 @@ export function replaceSpacesInLinkTextWithBs(txt: string): string {
 // back-ticks) with the \0x08 (backspace) character
 export function replaceSpacesInInlineCodeWithBs(txt: string): string {
     return txt.replace(/`(`([^`]|`[^`])*`|.*?)`/g, (substr, ...args) => {
+        return substr.replace(/\s/g, "\x08"); // x08 is hex ascii code for the 'backspace' character
+    });
+}
+
+// replaces spaces within an HTML tag with the \x08 (backspace)
+// character, so a tag embedded in a Markdown paragraph is a single
+// word to the reflow loop: it may move as the paragraph wraps, but
+// it is never split and its contents are never changed
+export function replaceSpacesInHtmlTagsWithBs(txt: string): string {
+    return txt.replace(HTML_TAG_TOKEN_RE, (substr, ...args) => {
         return substr.replace(/\s/g, "\x08"); // x08 is hex ascii code for the 'backspace' character
     });
 }
@@ -191,9 +252,26 @@ let lineBeingBuiltAlreadyTooLong = lineTooLong;
 // the main reflow loop
 export function getReflowedText(sei: StartEndInfo, text: string, settings: Settings): string {
 
+    // A paragraph that is a single HTML tag -- on one line, or split
+    // across lines -- is returned unchanged: a tag is never reflowed.
+    // So is a paragraph that is an HTML block (a comment, a
+    // declaration, or a block-level element and its contents): HTML
+    // and everything in it is left exactly as it is.
+    // (Line endings are normalized to \n, as elsewhere in this function.)
+    if (XML_TAG_ONLY_RE.test(text)) {
+        return text.replace(/\r\n/g, "\n");
+    }
+    const trimmedText = text.trimStart();
+    const startTag = lineTagStart(text);
+    if (trimmedText.startsWith("<!--") || trimmedText.startsWith("<!") || trimmedText.startsWith("<?")
+        || (startTag && !startTag.closing && HTML_BLOCK_TAGS.has(startTag.name))) {
+        return text.replace(/\r\n/g, "\n");
+    }
+
     text = removeBlockQuoteFormatting(text, sei.otherInfo.indents.blockQuoteLevel);
     text = replaceSpacesInLinkTextWithBs(text);
     text = replaceSpacesInInlineCodeWithBs(text);
+    text = replaceSpacesInHtmlTagsWithBs(text);
 
     let listStart = getListStart(text);
     let spacesAfterListMarker = " ";
@@ -201,7 +279,7 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
         spacesAfterListMarker = listStart[4];
     }
 
-    let spaceBetweenSentences =  settings.doubleSpaceBetweenSentences ? "  " : " ";
+    let abbreviations = getEffectiveAbbreviations(settings);
     let words = text.split(/\s/);
     let newLines: string[] = [];
     let lineBeingBuilt = sei.otherInfo.indents.firstLine;
@@ -257,7 +335,7 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
             if (listStart && i === 0) {
                 spaces = spacesAfterListMarker;
             } else if (lineIsSentenceEnd(lineBeingBuilt)) {
-                spaces = spaceBetweenSentences;
+                spaces = spacesAfterSentenceEnd(lineBeingBuilt, words, i, settings, abbreviations);
             } else if (lineConsistsOnlyOfTheIndents(lineBeingBuilt, i, sei)) {
                 spaces = "";
             } else {
@@ -300,10 +378,22 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
         return substr.replace(/\x08/g, " "); // x08 is hex ascii code for the 'backspace' character
     });
 
+    // replace \x08 (backspace) characters within HTML tags with spaces
+    reflowedText = reflowedText.replace(HTML_TAG_TOKEN_RE, (substr, ...args) => {
+        return substr.replace(/\x08/g, " "); // x08 is hex ascii code for the 'backspace' character
+    });
+
     return reflowedText;
 }
 
 export function getStartLine(lineAtFunc: (line: number) => TextLine, midLine: TextLine): TextLine {
+
+    // If the current line is part of an HTML block, the block's
+    // first line is the start line: the block is one paragraph
+    const htmlBlockStart = getHtmlBlockExtent(lineAtFunc, midLine.lineNumber, midLine.lineNumber);
+    if (htmlBlockStart) {
+        return lineAtFunc(htmlBlockStart.start);
+    }
 
     // If we are at line 0, the middleLine is the start line
     if (midLine.lineNumber === 0) {
@@ -323,6 +413,13 @@ export function getStartLine(lineAtFunc: (line: number) => TextLine, midLine: Te
     // If the current line only contains an XML tag, it is a start line
     if (isXmlTagOnly(midLine.text)) {
         return midLine;
+    }
+
+    // If the current line is one of the lines of an HTML tag split
+    // across lines, the tag's first line is the start line
+    let tagStart = splitHtmlTagStartLine(lineAtFunc, midLine.lineNumber);
+    if (tagStart !== undefined) {
+        return lineAtFunc(tagStart);
     }
 
     // If the current line is an empty blockquote line, it is a start line
@@ -353,6 +450,12 @@ export function getStartLine(lineAtFunc: (line: number) => TextLine, midLine: Te
 
     // If the prev line only contains an XML tag, this line is the start
     if (isXmlTagOnly(prevLine.text)) {
+        return midLine;
+    }
+
+    // If the prev line is one of the lines of an HTML tag split across
+    // lines, this line is the start
+    if (splitHtmlTagStartLine(lineAtFunc, prevLine.lineNumber) !== undefined) {
         return midLine;
     }
 
@@ -389,6 +492,13 @@ export function getStartLine(lineAtFunc: (line: number) => TextLine, midLine: Te
 
 export function getEndLine(lineAtFunc: (line: number) => TextLine, midLine: TextLine, maxLineNum: number, o: OtherInfo): TextLine {
 
+    // If the current line is part of an HTML block, the block's
+    // last line is the end line: the block is one paragraph
+    const htmlBlock = getHtmlBlockExtent(lineAtFunc, midLine.lineNumber, maxLineNum);
+    if (htmlBlock) {
+        return lineAtFunc(htmlBlock.end);
+    }
+
     // if midLine is the last line it is the end
     if (midLine.lineNumber === maxLineNum) {
         return midLine;
@@ -407,6 +517,14 @@ export function getEndLine(lineAtFunc: (line: number) => TextLine, midLine: Text
     // If the current line only contains an XML tag, it is an end point
     if (isXmlTagOnly(midLine.text)) {
         return midLine;
+    }
+
+    // If the current line is one of the lines of an HTML tag split
+    // across lines, the line holding the tag's closing '>' is the
+    // end point
+    let tagSpan = getSplitHtmlTagSpan(lineAtFunc, midLine.lineNumber, maxLineNum);
+    if (tagSpan !== undefined) {
+        return lineAtFunc(tagSpan.end);
     }
 
     // If the current line is an empty blockquote line, it is an end point
@@ -444,6 +562,12 @@ export function getEndLine(lineAtFunc: (line: number) => TextLine, midLine: Text
 
     // If the next line only contains an XML tag, this line is the end
     if (isXmlTagOnly(nextLine.text)) {
+        return midLine;
+    }
+
+    // If the next line begins an HTML tag split across lines, this
+    // line is the end
+    if (lineBeginsSplitHtmlTag(nextLine.text)) {
         return midLine;
     }
 
@@ -485,6 +609,7 @@ export function getSettings(wsConfig?: WorkspaceConfiguration): Settings {
         return {
             preferredLineLength: wsConfig.get("preferredLineLength", DEFAULTSETTINGS.preferredLineLength),
             doubleSpaceBetweenSentences: wsConfig.get("doubleSpaceBetweenSentences", DEFAULTSETTINGS.doubleSpaceBetweenSentences),
+            abbreviationsToIgnore: wsConfig.get("doubleSpaceBetweenSentencesAbbreviationsToIgnore", DEFAULTSETTINGS.abbreviationsToIgnore),
             resizeHeaderDashLines: wsConfig.get("resizeHeaderDashLines", DEFAULTSETTINGS.resizeHeaderDashLines),
             wrapLongLinks: wsConfig.get("wrapLongLinks", DEFAULTSETTINGS.wrapLongLinks),
             neverReflowFirstParagraph: wsConfig.get("neverReflowFirstParagraph", DEFAULTSETTINGS.neverReflowFirstParagraph)
@@ -499,11 +624,304 @@ export function isTripleColonFence(text: string): boolean {
     return /^\s*:::/.test(text);
 }
 
-// Recognize lines that only contain an opening or closing XML tag or HTML comment
+// true when the HTML tag begun on this line also ends on this line:
+// a '>' appears after the tag name
+function htmlTagClosesOnLine(text: string): boolean {
+    const m = text.match(HTML_TAG_START_RE);
+    return m !== null && text.slice(m[0].length).includes(">");
+}
+
+// true when the line begins an HTML tag whose closing '>' is on a
+// later line: the tag is split across lines. A tag that closes on its
+// own line is not split -- that one line is the whole tag, which is
+// also why void elements (such as <hr>) and self-closing tags (such
+// as <br/>) never start a split: they need no closing tag.
+export function lineBeginsSplitHtmlTag(text: string): boolean {
+    return HTML_TAG_START_RE.test(text) && !htmlTagClosesOnLine(text);
+}
+
+// If lineNumber is one of the lines of an HTML tag split across lines
+// -- its first line, a continuation line, or the line holding its
+// closing '>' -- returns the number of the tag's first line; otherwise
+// undefined. The scan goes up from lineNumber and stops at a blank
+// line: a split tag's lines are consecutive non-blank lines.
+export function splitHtmlTagStartLine(lineAtFunc: (line: number) => TextLine, lineNumber: number): number | undefined {
+    for (let j = lineNumber; j >= 0; j--) {
+        const text = lineAtFunc(j).text;
+        if (text.trim() === "") {
+            return undefined;
+        }
+        if (lineBeginsSplitHtmlTag(text)) {
+            // the tag begun here contains lineNumber unless it already
+            // closed on a line in between
+            let closed = false;
+            for (let k = j + 1; k < lineNumber; k++) {
+                if (lineAtFunc(k).text.includes(">")) {
+                    closed = true;
+                    break;
+                }
+            }
+            if (!closed) {
+                return j;
+            }
+        }
+    }
+    return undefined;
+}
+
+// The line holding the closing '>' of the HTML tag begun on startLine,
+// or -1 when no line up to maxLineNum closes it. A blank line ends the
+// scan: a split tag's lines are consecutive non-blank lines.
+export function splitHtmlTagEndLine(lineAtFunc: (line: number) => TextLine, startLine: number, maxLineNum: number): number {
+    for (let j = startLine + 1; j <= maxLineNum; j++) {
+        const text = lineAtFunc(j).text;
+        if (text.trim() === "") {
+            return -1;
+        }
+        if (text.includes(">")) {
+            return j;
+        }
+    }
+    return -1;
+}
+
+// The first and last lines of the HTML tag split across lines that
+// lineNumber belongs to, or undefined when lineNumber is not part of
+// a split tag (including a tag that never closes)
+export function getSplitHtmlTagSpan(lineAtFunc: (line: number) => TextLine, lineNumber: number, maxLineNum: number): { start: number, end: number } | undefined {
+    const start = splitHtmlTagStartLine(lineAtFunc, lineNumber);
+    if (start === undefined) {
+        return undefined;
+    }
+    const end = splitHtmlTagEndLine(lineAtFunc, start, maxLineNum);
+    if (end === -1 || lineNumber > end) {
+        return undefined;
+    }
+    return { start, end };
+}
+
+// true when the lines from startLine to endLine are exactly an HTML
+// tag split across lines
+export function isSplitHtmlTagSpan(lineAtFunc: (line: number) => TextLine, startLine: number, endLine: number, maxLineNum: number): boolean {
+    return endLine > startLine
+        && lineBeginsSplitHtmlTag(lineAtFunc(startLine).text)
+        && splitHtmlTagEndLine(lineAtFunc, startLine, maxLineNum) === endLine;
+}
+
+interface LineTagStart {
+    name: string;    // the tag's name, lowercased
+    closing: boolean; // true for '</name'
+}
+
+// The tag a line starts with, if any: '<' (or '</') immediately
+// followed by a tag name, at the start of the line apart from
+// leading whitespace
+function lineTagStart(text: string): LineTagStart | undefined {
+    const m = text.trimStart().match(/^<(\/?)([a-zA-Z][a-zA-Z0-9\-]*)/);
+    if (!m) {
+        return undefined;
+    }
+    return { name: m[2].toLowerCase(), closing: m[1] === "/" };
+}
+
+interface TagToken {
+    name: string;    // the tag's name, lowercased
+    closing: boolean; // true for '</name ...>'
+    selfClosing: boolean; // true for '<name ... />'
+}
+
+// every complete tag in a line of text, in order
+function tagsInLine(text: string): TagToken[] {
+    const out: TagToken[] = [];
+    const re = /<(\/?)([a-zA-Z][a-zA-Z0-9\-]*)[^>]*>/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+        out.push({ name: m[2].toLowerCase(), closing: m[1] === "/", selfClosing: /\/>$/.test(m[0]) });
+    }
+    return out;
+}
+
+// applies a line's tags to the stack of open block-level elements:
+// an opening block-level element is pushed, a closing tag pops
+// through its matching open element, and inside a raw-text element
+// (script, pre, style, textarea) only its own closing tag counts --
+// the rest of its contents are literal text
+function applyTagsToStack(tokens: TagToken[], stack: string[]): void {
+    for (const t of tokens) {
+        const top = stack[stack.length - 1];
+        if (top !== undefined && HTML_RAWTEXT_TAGS.has(top)) {
+            if (t.closing && t.name === top) {
+                stack.pop();
+            }
+            continue;
+        }
+        if (t.closing) {
+            const idx = stack.lastIndexOf(t.name);
+            if (idx >= 0) {
+                stack.length = idx;
+            }
+        } else if (!t.selfClosing && !HTML_VOID_TAGS.has(t.name) && HTML_BLOCK_TAGS.has(t.name)) {
+            stack.push(t.name);
+        }
+    }
+}
+
+export interface HtmlBlockExtent {
+    start: number;
+    end: number;
+}
+
+// If lineNumber is part of an HTML block, returns the block's first
+// and last lines; otherwise undefined. An HTML block is a comment, a
+// declaration or processing instruction, or a block-level element
+// together with everything between its opening and closing tags.
+// Only a tag at the start of a line opens a block; a tag in the
+// middle of a line of Markdown is inline and opens nothing. An
+// unterminated block runs to the last line, the same treatment
+// unterminated front matter and fenced code blocks get.
+export function getHtmlBlockExtent(lineAtFunc: (line: number) => TextLine, lineNumber: number, maxLineNum: number): HtmlBlockExtent | undefined {
+    let inFence = false;
+    let blockStart = -1; // first line of the block being scanned; -1 when not in one
+    let inComment = false; // the block is a comment: it ends at the line holding '-->'
+    let stack: string[] = []; // the open block-level elements of the block being scanned
+    let pending: LineTagStart | undefined = undefined; // a construct begun on blockStart whose '>' is on a later line; name "" is a declaration or processing instruction
+
+    for (let j = 0; j <= maxLineNum; j++) {
+        const text = lineAtFunc(j).text;
+
+        if (inFence) {
+            if (getFencedCodeBlockDelimiter(text)) {
+                inFence = false;
+            }
+            continue;
+        }
+
+        if (blockStart < 0) {
+            // not in a block: does this line open one?
+            if (getFencedCodeBlockDelimiter(text)) {
+                inFence = true;
+                continue;
+            }
+            const trimmed = text.trimStart();
+            if (trimmed.startsWith("<!--")) {
+                if (trimmed.includes("-->")) {
+                    if (j === lineNumber) {
+                        return { start: j, end: j };
+                    }
+                } else {
+                    blockStart = j;
+                    inComment = true;
+                }
+                continue;
+            }
+            if (trimmed.startsWith("<!") || trimmed.startsWith("<?")) {
+                // a declaration or processing instruction runs to the line holding its '>'
+                if (trimmed.includes(">")) {
+                    if (j === lineNumber) {
+                        return { start: j, end: j };
+                    }
+                } else {
+                    blockStart = j;
+                    pending = { name: "", closing: false };
+                }
+                continue;
+            }
+            const start = lineTagStart(text);
+            if (start && HTML_BLOCK_TAGS.has(start.name)) {
+                if (start.closing) {
+                    // a lone closing tag is a block of its own line
+                    if (j === lineNumber) {
+                        return { start: j, end: j };
+                    }
+                    continue;
+                }
+                if (!text.includes(">")) {
+                    // the opening tag is split across lines
+                    blockStart = j;
+                    pending = start;
+                    continue;
+                }
+                const tokens = tagsInLine(text);
+                if (tokens[0].selfClosing || HTML_VOID_TAGS.has(start.name)) {
+                    if (j === lineNumber) {
+                        return { start: j, end: j };
+                    }
+                    continue;
+                }
+                blockStart = j;
+                stack = [start.name];
+                applyTagsToStack(tokens.slice(1), stack);
+                if (stack.length === 0) {
+                    // the element already closed on its opening line
+                    if (j === lineNumber) {
+                        return { start: j, end: j };
+                    }
+                    blockStart = -1;
+                }
+                continue;
+            }
+            if (j === lineNumber) {
+                return undefined;
+            }
+            continue;
+        }
+
+        // in a block
+        if (inComment) {
+            if (text.includes("-->")) {
+                if (lineNumber <= j) {
+                    return { start: blockStart, end: j };
+                }
+                blockStart = -1;
+                inComment = false;
+            }
+            continue;
+        }
+
+        if (pending) {
+            if (!text.includes(">")) {
+                continue;
+            }
+            const p = pending;
+            pending = undefined;
+            if (p.name === "" || HTML_VOID_TAGS.has(p.name)) {
+                // the block was just the declaration, or just the split void tag
+                if (lineNumber <= j) {
+                    return { start: blockStart, end: j };
+                }
+                blockStart = -1;
+                continue;
+            }
+            stack = [p.name];
+            // fall through: the rest of this line is block content
+        }
+
+        if (stack.length > 0) {
+            applyTagsToStack(tagsInLine(text), stack);
+            if (stack.length === 0) {
+                if (lineNumber <= j) {
+                    return { start: blockStart, end: j };
+                }
+                blockStart = -1;
+            }
+            continue;
+        }
+    }
+
+    if (blockStart >= 0 && lineNumber >= blockStart) {
+        return { start: blockStart, end: maxLineNum };
+    }
+    return undefined;
+}
+
+// Recognize lines that only contain an opening or closing XML tag or HTML comment.
+// A line containing only '-->' is the closing delimiter of a multi-line HTML
+// comment: as a boundary of its own it is never mistaken for a heading dash
+// line. (A whole comment is an HTML block -- see getHtmlBlockExtent -- and is
+// never reflowed at all; these line checks remain for stray tag and delimiter
+// lines outside any block.)
 export function isXmlTagOnly(text: string): boolean {
-    const xmlTagRe = /^\s*<\/?[a-zA-Z][a-zA-Z0-9\-]*(?:\s[^>]*)?\/?>\s*$/;
-    const htmlCommentRe = /^\s*<!--.*?-->\s*$/;
-    return xmlTagRe.test(text) || htmlCommentRe.test(text);
+    return XML_TAG_ONLY_RE.test(text) || HTML_COMMENT_ONLY_RE.test(text) || HTML_COMMENT_CLOSE_RE.test(text);
 }
 
 // Detect front matter range at the top of the document.

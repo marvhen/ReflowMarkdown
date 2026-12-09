@@ -1,0 +1,6 @@
+{
+	// Folder settings for the double-space scenario in the samples
+	// multi-root workspace: double spacing is on so sentences.md
+	// shows the sentence-end behavior.
+	"reflowMarkdown.doubleSpaceBetweenSentences": true
+}

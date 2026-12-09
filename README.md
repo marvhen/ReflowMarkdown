@@ -15,6 +15,12 @@ Alternatively, you can use the extension as a formatter for Markdown files.
 This lets you reflow the entire document or a selected range using the built-in
 `Format Document` command.
 
+HTML in a Markdown file is never reflowed. An HTML block -- a
+comment, or a block-level element together with everything between
+its opening and closing tags -- is left exactly as it is. A tag
+embedded in a Markdown paragraph may move as the paragraph wraps,
+but the tag itself is never split or changed.
+
 When installed, this extension sets itself as the default Markdown formatter unless you
 already have one configured.
 
@@ -49,6 +55,13 @@ This extension contributes the following settings:
 - `reflowMarkdown.doubleSpaceBetweenSentences`: Insert two spaces instead of
   one between each sentence (default `false`).
 
+- `reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore`:
+  Abbreviations that do not end a sentence (Mr., Mrs., Ms., Dr., Prof., St.,
+  Sr., Jr., Hon., Rev., Gov., Sen., Rep., etc., e.g., i.e., vs., a.m., p.m.,
+  U.S., U.K., and the month abbreviations).  A word in the list is followed by
+  one space instead of two.  Editing the list replaces the built-in list.
+  Only applies when `reflowMarkdown.doubleSpaceBetweenSentences` is enabled.
+
 - `reflowMarkdown.resizeHeaderDashLines`: Modifies the length of the ---'s or
   ==='s under H1s and H2s to be the same length as the header text.  If the
   header text spans multiple lines, the dashes are set to be the length of the
@@ -59,6 +72,11 @@ This extension contributes the following settings:
 
 - `reflowMarkdown.neverReflowFirstParagraph`: Never reflow the first paragraph of a
   document (default `false`).
+
+All of these settings are resource-scoped. In a multi-root workspace they
+can also be set for an individual folder, and the folder's values then
+apply to the files in that folder, overriding the workspace and user
+settings.
 
 Keyboard Shortcuts
 ------------------

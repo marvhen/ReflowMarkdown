@@ -4,6 +4,14 @@ Change Log
 (*[semantic versioning](https://semver.org/) [ambitioned](http://www.dictionary.com/browse/ambitioned)
 for releases but not guaranteed...)*
 
+3.2.2
+-----
+
+- Fenced and indented code blocks: Format Document leaves them alone, and the Reflow command reflows only the paragraph at the cursor inside the block instead of joining the block's lines into the surrounding text, see [issue #13](https://github.com/marvhen/ReflowMarkdown/issues/13)
+- Abbreviations no longer end a sentence when doubleSpaceBetweenSentences is on: a word in the abbreviation list (Mr., Dr., etc.), or a word followed by a lowercase word, is followed by one space instead of two. The new reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore setting holds the abbreviation list and can be edited to replace the built-in list
+- All settings are now resource-scoped, so in a multi-root workspace each one can also be set per folder: a folder's settings then apply to the files in that folder, overriding the workspace and user settings
+- HTML is never reflowed: an HTML block (a comment, or a block-level element together with everything between its opening and closing tags) is left exactly as it is, and a tag embedded in a Markdown paragraph is never split or changed -- this also fixes the closing delimiter of a multi-line HTML comment being replaced by a line of dashes, see [issue #18](https://github.com/marvhen/ReflowMarkdown/issues/18)
+
 3.2.1
 -----
 

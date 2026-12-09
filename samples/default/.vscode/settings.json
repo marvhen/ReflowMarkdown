@@ -1,0 +1,12 @@
+{
+	// Folder settings for the default scenario in the samples
+	// multi-root workspace: every setting is listed with its
+	// default value, so what applies here is explicit -- the
+	// other folders each change one of these.
+	"reflowMarkdown.preferredLineLength": 80,
+	"reflowMarkdown.doubleSpaceBetweenSentences": false,
+	"reflowMarkdown.doubleSpaceBetweenSentencesAbbreviationsToIgnore": ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof.", "St.", "Sr.", "Jr.", "Hon.", "Rev.", "Gov.", "Sen.", "Rep.", "etc.", "e.g.", "i.e.", "vs.", "a.m.", "p.m.", "U.S.", "U.K.", "Jan.", "Feb.", "Mar.", "Apr.", "Jun.", "Jul.", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."],
+	"reflowMarkdown.resizeHeaderDashLines": false,
+	"reflowMarkdown.wrapLongLinks": "wrap",
+	"reflowMarkdown.neverReflowFirstParagraph": false
+}
