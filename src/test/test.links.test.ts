@@ -81,6 +81,30 @@ suite('Link Wrapping', () => {
       ]);
   });
 
+  test("link_ending_exactly_at_preferred_length_stays_on_the_line", () => {
+    // issue #20: a link that brings the line to exactly
+    // preferredLineLength (80) must stay, like a plain word does;
+    // the first line below is exactly 80 characters
+    const settings = makeSettings({ preferredLineLength: 80, wrapLongLinks: "wrap" });
+    assert.deepStrictEqual(
+      reflowAll(["The quick brown fox jumps over the lazy dog and then reads [the docs](abcd.html) for details."], settings),
+      [
+        "The quick brown fox jumps over the lazy dog and then reads [the docs](abcd.html)",
+        "for details."
+      ]);
+  });
+
+  test("link_ending_one_past_preferred_length_wraps", () => {
+    // one character longer (81) and the link still wraps
+    const settings = makeSettings({ preferredLineLength: 80, wrapLongLinks: "wrap" });
+    assert.deepStrictEqual(
+      reflowAll(["The quick brown fox jumps over the lazy dog and then reads [the docs](abcde.html) for details."], settings),
+      [
+        "The quick brown fox jumps over the lazy dog and then reads",
+        "[the docs](abcde.html) for details."
+      ]);
+  });
+
   test("wrap_lets_the_text_after_the_link_share_its_line", () => {
     // under "wrap" the link starts the next line and the following
     // words fill in after it on that same line

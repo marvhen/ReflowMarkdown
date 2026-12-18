@@ -316,7 +316,7 @@ export function getReflowedText(sei: StartEndInfo, text: string, settings: Setti
                 lineToPush = lineBeingBuilt;
                 lineBeingBuilt = sei.otherInfo.indents.otherLines.concat(word);
             } else if (wordIsLink(word)) {
-                if (lineBeingBuiltWithSpacesAndWord.length < settings.preferredLineLength) {
+                if (!lineTooLong(lineBeingBuiltWithSpacesAndWord, settings.preferredLineLength)) {
                     lineBeingBuilt = lineBeingBuiltWithSpacesAndWord;
                 } else if (settings.wrapLongLinks === wrapLongLinksOptions.doNotWrap) {
                     lineBeingBuilt = lineBeingBuiltWithSpacesAndWord;

@@ -4,6 +4,11 @@ Change Log
 (*[semantic versioning](https://semver.org/) [ambitioned](http://www.dictionary.com/browse/ambitioned)
 for releases but not guaranteed...)*
 
+3.2.3
+-----
+
+- Fixed a link (or image) at the end of a line wrapping one column early: a link ending exactly at preferredLineLength now stays on the line, the same as plain text, see [issue #20](https://github.com/marvhen/ReflowMarkdown/issues/20)
+
 3.2.2
 -----
 
